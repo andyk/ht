@@ -65,6 +65,19 @@ Default size of the virtual terminal window is 120x40 (cols by rows), which can
 be changed with `--size` argument. For example: `ht --size 80x24`. The window
 size can also be dynamically changed - see [resize command](#resize) below.
 
+### Style Support
+
+ht supports capturing and returning terminal styling information (colors, bold, italic, etc.). Use the
+`--style-mode` option to enable styled output:
+
+- `--style-mode plain` (default) - Returns only plain text in snapshots
+- `--style-mode styled` - Includes styling information in snapshots
+
+Example:
+```sh
+ht --style-mode styled --subscribe snapshot
+```
+
 Run `ht -h` or `ht --help` to see all available options.
 
 ## Live terminal preview
@@ -205,6 +218,18 @@ specifying new width (`cols`) and height (`rows`).
 
 This command triggers `resize` event.
 
+#### setStyleMode
+
+`setStyleMode` command allows changing the style mode during runtime to enable or
+disable styled output in snapshots.
+
+```json
+{ "type": "setStyleMode", "mode": "styled" }
+{ "type": "setStyleMode", "mode": "plain" }
+```
+
+This command doesn't trigger any event but affects subsequent snapshots.
+
 ### WebSocket API
 
 The WebSocket API currently provides 2 endpoints:
@@ -280,6 +305,36 @@ Event data is an object with the following fields:
 - `text` - plain text snapshot as multi-line string, where each line represents a terminal row
 - `seq` - a raw sequence of characters, which when printed to a blank terminal puts it in the same state as [ht's virtual terminal](https://github.com/asciinema/avt)
 
+When color mode is set to `styled`, additional fields are included:
+
+- `charMap` - 2D array of characters, where `charMap[row][col]` gives the character at that position
+- `styleMap` - 2D array of style IDs, where `styleMap[row][col]` gives the style ID for the character at that position
+- `styles` - object mapping style IDs to style definitions with `fg`, `bg`, and `attrs` fields
+
+Example styled snapshot for `$ ls foo/b*` where `baz.sh` is styled differently than `bar.txt`:
+```json
+{
+  "type": "snapshot",
+  "data": {
+    "cols": 15, "rows": 2,
+    "text": "$ ls foo/b*\nbar.txt  baz.sh",
+    "charMap": [
+      ["$", " ", "l", "s", " ", "f", "o", "o", "/", "b", "*", " ", " ", " ", " "],
+      ["b", "a", "r", ".", "t", "x", "t", " ", " ", "b", "a", "z", ".", "s", "h"]
+    ],
+    "styleMap": [
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2]
+    ],
+    "styles": {
+      "0": {},
+      "1": {"fg": {"indexed": 2}},
+      "2": {"fg": {"rgb": [0, 255, 127]}, "attrs": ["bold"]}
+    }
+  }
+}
+```
+
 ## Testing on command line
 
 ht is aimed at programmatic use given its JSON-based API, however one can play
@@ -303,7 +358,6 @@ TODO: either pull those into this repo or fork them into their own `htlib` repo.
 
 ## Possible future work
 
-* update the interface to return the view with additional color and style information (text color, background, bold/italic/etc) also in a simple JSON format (so no dealing with color-related escape sequence either), and the frontend could render this using HTML (e.g. with styled pre/span tags, similar to how asciinema-player does it) or with SVG.
 * support subscribing to view updates, to avoid needing to poll (see [issue #9](https://github.com/andyk/ht/issues/9))
 * native integration with asciinema for recording terminal sessions (see [issue #8](https://github.com/andyk/ht/issues/8))
 

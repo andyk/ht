@@ -1,4 +1,5 @@
 use super::Subscription;
+use crate::cli::StyleMode;
 use crate::command::{self, Command, InputSeq};
 use crate::session;
 use anyhow::Result;
@@ -24,10 +25,16 @@ struct ResizeArgs {
     rows: usize,
 }
 
+#[derive(Debug, Deserialize)]
+struct SetStyleModeArgs {
+    mode: String,
+}
+
 pub async fn start(
     command_tx: mpsc::Sender<Command>,
     clients_tx: mpsc::Sender<session::Client>,
     sub: Subscription,
+    _color_mode: StyleMode,
 ) -> Result<()> {
     let (input_tx, mut input_rx) = mpsc::unbounded_channel();
     thread::spawn(|| read_stdin(input_tx));
@@ -52,7 +59,7 @@ pub async fn start(
                 use session::Event::*;
 
                 match event {
-                    Some(Ok(e @ Init(_, _, _, _, _, _))) if sub.init => {
+                    Some(Ok(e @ Init(_, _, _, _, _, _, _))) if sub.init => {
                         println!("{}", e.to_json());
                     }
 
@@ -64,7 +71,7 @@ pub async fn start(
                         println!("{}", e.to_json());
                     }
 
-                    Some(Ok(e @ Snapshot(_, _, _, _))) if sub.snapshot => {
+                    Some(Ok(e @ Snapshot(_, _, _, _, _))) if sub.snapshot => {
                         println!("{}", e.to_json());
                     }
 
@@ -112,6 +119,13 @@ fn build_command(value: serde_json::Value) -> Result<Command, String> {
         }
 
         Some("takeSnapshot") => Ok(Command::Snapshot),
+
+        Some("setStyleMode") => {
+            let args: SetStyleModeArgs = args_from_json_value(value)?;
+            let style_mode = args.mode.parse::<StyleMode>()
+                .map_err(|e| format!("invalid style mode: {}", e))?;
+            Ok(Command::SetStyleMode(style_mode))
+        }
 
         other => Err(format!("invalid command type: {other:?}")),
     }
@@ -282,6 +296,7 @@ fn parse_key(key: String) -> InputSeq {
 mod test {
     use super::{cursor_key, parse_line, standard_key, Command};
     use crate::command::InputSeq;
+    use crate::cli::StyleMode;
 
     #[test]
     fn parse_input() {
@@ -481,6 +496,21 @@ mod test {
     fn parse_take_snapshot() {
         let command = parse_line(r#"{ "type": "takeSnapshot" }"#).unwrap();
         assert!(matches!(command, Command::Snapshot));
+    }
+
+    #[test]
+    fn parse_set_style_mode() {
+        let command = parse_line(r#"{ "type": "setStyleMode", "mode": "styled" }"#).unwrap();
+        assert!(matches!(command, Command::SetStyleMode(StyleMode::Styled)));
+
+        let command = parse_line(r#"{ "type": "setStyleMode", "mode": "plain" }"#).unwrap();
+        assert!(matches!(command, Command::SetStyleMode(StyleMode::Plain)));
+    }
+
+    #[test]
+    fn parse_set_style_mode_invalid() {
+        parse_line(r#"{ "type": "setStyleMode", "mode": "invalid" }"#).expect_err("should fail");
+        parse_line(r#"{ "type": "setStyleMode" }"#).expect_err("should fail");
     }
 
     #[test]

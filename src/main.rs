@@ -22,23 +22,24 @@ async fn main() -> Result<()> {
     let (clients_tx, clients_rx) = mpsc::channel(1);
 
     start_http_api(cli.listen, clients_tx.clone()).await?;
-    let api = start_stdio_api(command_tx, clients_tx, cli.subscribe.unwrap_or_default());
+    let api = start_stdio_api(command_tx, clients_tx, cli.subscribe.unwrap_or_default(), cli.style_mode);
     let (pid, pty) = start_pty(cli.command, &cli.size, input_rx, output_tx)?;
-    let session = build_session(&cli.size, pid);
+    let session = build_session(&cli.size, pid, cli.style_mode);
     run_event_loop(output_rx, input_tx, command_rx, clients_rx, session, api).await?;
     pty.await?
 }
 
-fn build_session(size: &cli::Size, pid: i32) -> Session {
-    Session::new(size.cols(), size.rows(), pid)
+fn build_session(size: &cli::Size, pid: i32, style_mode: cli::StyleMode) -> Session {
+    Session::new(size.cols(), size.rows(), pid, style_mode)
 }
 
 fn start_stdio_api(
     command_tx: mpsc::Sender<Command>,
     clients_tx: mpsc::Sender<session::Client>,
     sub: api::Subscription,
+    style_mode: cli::StyleMode,
 ) -> JoinHandle<Result<()>> {
-    tokio::spawn(api::stdio::start(command_tx, clients_tx, sub))
+    tokio::spawn(api::stdio::start(command_tx, clients_tx, sub, style_mode))
 }
 
 fn start_pty(
@@ -104,6 +105,10 @@ async fn run_event_loop(
 
                     Some(Command::Resize(cols, rows)) => {
                         session.resize(cols, rows);
+                    }
+
+                    Some(Command::SetStyleMode(style_mode)) => {
+                        session.set_style_mode(style_mode);
                     }
 
                     None => {
