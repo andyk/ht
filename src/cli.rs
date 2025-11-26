@@ -4,6 +4,25 @@ use clap::Parser;
 use nix::pty;
 use std::{fmt::Display, net::SocketAddr, ops::Deref, str::FromStr};
 
+#[derive(Debug, Clone, Copy, Default)]
+pub enum StyleMode {
+    #[default]
+    Plain,
+    Styled,
+}
+
+impl FromStr for StyleMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "plain" => Ok(StyleMode::Plain),
+            "styled" => Ok(StyleMode::Styled),
+            _ => Err(format!("invalid style mode: {s}. Valid options: plain, styled")),
+        }
+    }
+}
+
 #[derive(Debug, Parser)]
 #[clap(version, about)]
 #[command(name = "ht")]
@@ -23,6 +42,10 @@ pub struct Cli {
     /// Subscribe to events
     #[arg(long, value_name = "EVENTS")]
     pub subscribe: Option<Subscription>,
+
+    /// Style mode for snapshots
+    #[arg(short = 's', long = "style-mode", value_name = "MODE", default_value = "plain")]
+    pub style_mode: StyleMode,
 }
 
 impl Cli {
